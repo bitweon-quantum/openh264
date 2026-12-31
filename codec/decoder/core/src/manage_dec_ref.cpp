@@ -773,9 +773,16 @@ static int32_t MMCOProcess (PWelsDecoderContext pCtx, PRefPic pRefPic, uint32_t 
     break;
   case MMCO_SET_MAX_LONG:
     pRefPic->iMaxLongTermFrameIdx = iMaxLongTermFrameIdx;
-    for (i = 0 ; i < pRefPic->uiLongRefCount[LIST_0]; i++) {
-      if (pRefPic->pLongRefList[LIST_0][i]->iLongTermFrameIdx > pRefPic->iMaxLongTermFrameIdx) {
-        WelsDelLongFromListSetUnref (pRefPic, pRefPic->pLongRefList[LIST_0][i]->iLongTermFrameIdx);
+    // Deleting an entry compacts the list, so the next picture slides into the
+    // current index. Advance only when the current entry is kept; otherwise a
+    // second long-term picture above the new max is skipped and stays marked.
+    i = 0;
+    while (i < pRefPic->uiLongRefCount[LIST_0]) {
+      PPicture pLongPic = pRefPic->pLongRefList[LIST_0][i];
+      if (pLongPic != NULL && pLongPic->iLongTermFrameIdx > pRefPic->iMaxLongTermFrameIdx) {
+        WelsDelLongFromListSetUnref (pRefPic, pLongPic->iLongTermFrameIdx);
+      } else {
+        ++i;
       }
     }
     break;

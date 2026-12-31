@@ -115,3 +115,89 @@ TEST_F (ManageDecRefMmco5Test, Mmco5ResetInvalidatesThreadedSnapshot) {
   EXPECT_EQ (0u, ctx_.sRefPic.uiShortRefCount[LIST_0]);
   EXPECT_EQ (0u, ctx_.sRefPic.uiLongRefCount[LIST_0]);
 }
+
+// MMCO 4 must unmark every long-term picture whose LongTermFrameIdx is above
+// the new max. The long-term list is compacted on delete, so a forward loop
+// that always increments skips the picture that slides into the deleted slot.
+TEST (ManageDecRefMmco4Test, Mmco4UnmarksEveryLongTermRefAboveNewMax) {
+  SWelsDecoderContext ctx;
+  SDqLayer dqLayer;
+  SRefPicMarking refMarking;
+  SSps sps;
+  SPps pps;
+  SWelsLastDecPicInfo lastDecPicInfo;
+  SNalUnit nalUnit;
+  PNalUnit nalUnitPtr = &nalUnit;
+  SAccessUnit accessUnit;
+  SDecodingParam param;
+  SPicture longPics[4];
+  SPicture newPic;
+
+  memset (&ctx, 0, sizeof (ctx));
+  memset (&dqLayer, 0, sizeof (dqLayer));
+  memset (&refMarking, 0, sizeof (refMarking));
+  memset (&sps, 0, sizeof (sps));
+  memset (&pps, 0, sizeof (pps));
+  memset (&lastDecPicInfo, 0, sizeof (lastDecPicInfo));
+  memset (&nalUnit, 0, sizeof (nalUnit));
+  memset (&accessUnit, 0, sizeof (accessUnit));
+  memset (&param, 0, sizeof (param));
+  memset (longPics, 0, sizeof (longPics));
+  memset (&newPic, 0, sizeof (newPic));
+
+  param.eEcActiveIdc = ERROR_CON_DISABLE;
+
+  refMarking.bAdaptiveRefPicMarkingModeFlag = true;
+  refMarking.sMmcoRef[0].uiMmcoType = MMCO_SET_MAX_LONG;
+  refMarking.sMmcoRef[0].iMaxLongTermFrameIdx = 1;
+  refMarking.sMmcoRef[1].uiMmcoType = MMCO_END;
+
+  sps.iSpsId = 0;
+  sps.iNumRefFrames = 4;
+  sps.uiLog2MaxFrameNum = 4;
+  pps.iPpsId = 0;
+
+  dqLayer.pRefPicMarking = &refMarking;
+  dqLayer.sLayerInfo.pSps = &sps;
+
+  nalUnit.sNalHeaderExt.sNalUnitHeader.eNalUnitType = NAL_UNIT_CODED_SLICE;
+  nalUnit.sNalHeaderExt.bIdrFlag = false;
+
+  accessUnit.pNalUnitsList = &nalUnitPtr;
+  accessUnit.uiStartPos = 0;
+  accessUnit.uiEndPos = 0;
+
+  ctx.pCurDqLayer = &dqLayer;
+  ctx.pSps = &sps;
+  ctx.pPps = &pps;
+  ctx.pAccessUnitList = &accessUnit;
+  ctx.pLastDecPicInfo = &lastDecPicInfo;
+  ctx.pParam = &param;
+  ctx.pDec = &newPic;
+  ctx.iFrameNum = 4;
+
+  ctx.sRefPic.iMaxLongTermFrameIdx = 3;
+  ctx.sRefPic.uiLongRefCount[LIST_0] = 4;
+  for (int i = 0; i < 4; ++i) {
+    longPics[i].bUsedAsRef = true;
+    longPics[i].bIsLongRef = true;
+    longPics[i].iLongTermFrameIdx = i;
+    longPics[i].iRefCount = 0;
+    longPics[i].eSliceType = I_SLICE;
+    longPics[i].iFrameNum = i;
+    ctx.sRefPic.pLongRefList[LIST_0][i] = &longPics[i];
+  }
+
+  newPic.iFrameNum = 4;
+  newPic.eSliceType = P_SLICE;
+
+  ASSERT_EQ (ERR_NONE, WelsMarkAsRef (&ctx));
+  EXPECT_EQ (1, ctx.sRefPic.iMaxLongTermFrameIdx);
+  ASSERT_EQ (2u, ctx.sRefPic.uiLongRefCount[LIST_0]);
+  EXPECT_EQ (0, ctx.sRefPic.pLongRefList[LIST_0][0]->iLongTermFrameIdx);
+  EXPECT_EQ (1, ctx.sRefPic.pLongRefList[LIST_0][1]->iLongTermFrameIdx);
+  EXPECT_FALSE (longPics[2].bUsedAsRef);
+  EXPECT_FALSE (longPics[3].bUsedAsRef);
+  EXPECT_TRUE (longPics[0].bUsedAsRef);
+  EXPECT_TRUE (longPics[1].bUsedAsRef);
+}
