@@ -5,6 +5,7 @@ test_sources = [
   'DecUT_ErrorConcealment.cpp',
   'DecUT_IdctResAddPred.cpp',
   'DecUT_IntraPrediction.cpp',
+  'DecUT_ManageRef.cpp',
   'DecUT_ParseSyntax.cpp',
   'DecUT_PredMv.cpp',
 ]
